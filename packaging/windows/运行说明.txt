@@ -1,0 +1,18 @@
+﻿Dettato 2.0.0 · Windows x64 便携版 + MSST 乐器分离
+
+把整个 ZIP 解压到可写目录，进入 Dettato 文件夹，双击 START.bat。
+把音频拖到窗口，选择「处理方式」，再点击右下角的开始按钮。
+直接拖到 START.bat 仍会自动启动普通 MIDI 转录。使用 MSST 时请先打开窗口选择处理方式。
+
+处理方式
+• 直接转录 MIDI：Dettato 直接从原音频生成 MIDI 和 JSON。
+• MSST 乐器分离 · WAV：使用「乐器分离」原预设。先用 Logic Roformer 拆分贝斯、鼓、其他乐器、人声、吉他和钢琴，再用 Frazer/Becruily 将人声拆成主唱与和声。输出 9 个 WAV，含原人声与去人声伴奏。
+• MSST 乐器分离后转录：保留全部 WAV，将独立音轨转成一份多轨 MIDI，打击乐由分离出的鼓轨识别。
+
+输出目录默认为 Dettato 下的 dettato_out，可以在界面修改。每首分离结果保存在一个「歌名 - MSST」文件夹。重名时会增加编号。
+
+适用于 Windows 10 / 11 x64。内置 Python、FFmpeg、Dettato 模型与 MSST 两个分离模型，可离线使用。解压后约占 7 GB。
+「自动」优先使用 NVIDIA CUDA，找不到可用设备则使用 CPU。MSST 在 CPU 上会明显更慢，建议使用 NVIDIA GPU。
+CUDA 模式使用 PyTorch 2.7.0 / CUDA 12.8，由目标电脑提供兼容的 NVIDIA 驱动。
+
+Dettato 基于原项目 9b72425。项目、模型和依赖信息见 LICENSE、NOTICE 和 THIRD-PARTY.txt。

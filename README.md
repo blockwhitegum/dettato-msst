@@ -1,4 +1,39 @@
-# dettato
+# Dettato + MSST
+
+这个版本把 Dettato 的中文桌面界面和 MSST-GUI 的「乐器分离」预设放在一起。界面支持直接转录 MIDI、仅分离 WAV，以及分离后转录。
+
+## Windows 便携版
+
+在 [v2.0.0-msst Release](https://github.com/blockwhitegum/dettato-msst/releases/tag/v2.0.0-msst) 的附件中下载 `.001`、`.002`、`.003` 和 `Join-Dettato.ps1`。把四个文件放在同一个目录，运行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Join-Dettato.ps1
+```
+
+脚本会合并并校验完整 ZIP。解压后双击 `Dettato\START.bat`。便携包含 Python、FFmpeg 和六个模型权重，适用于 Windows 10/11 x64。默认输出到 `dettato_out`。
+
+## 从源码运行
+
+需要 Python 3.11。如果要转录 M4A 等格式，把 FFmpeg 加到 PATH。Windows PowerShell 安装命令：
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[gui,msst]"
+```
+
+有兼容的 NVIDIA 驱动时，可在安装项目依赖前用如下命令安装项目验证过的 CUDA 版 PyTorch：
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install torch==2.7.0+cu128 --index-url https://download.pytorch.org/whl/cu128
+```
+
+从便携包复制 `weights\` 到源码根目录，并把便携包 `msst\` 中的 `logic_roformer.pt` 和 `bs_roformer_karaoke_frazer_becruily.ckpt` 放入源码的 `msst\`。源码已附带 [预设](msst/preset.json) 和两份模型配置。MSST 两步分离使用 Logic Roformer 和 Frazer/Becruily，将混音拆成独立乐器、主唱和和声。
+
+双击 [run.bat](run.bat) 打开桌面界面，或运行 `.\run-cli.bat "song.wav"` 直接转录 MIDI。分离模式可在桌面界面的「处理方式」中选择。
+
+便携包的启动文件、合并脚本和依赖来源见 [packaging/windows](packaging/windows)。
+
+## Dettato 上游说明
 
 <p>
   <a href="https://huggingface.co/collections/kobimusic/dettato"><picture>

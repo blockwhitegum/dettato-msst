@@ -154,7 +154,8 @@ class Transcriber:
             yield ss, probs, {k: box[k] for k in taps}
 
     @torch.no_grad()
-    def run(self, audio, hop_frac=0.25, batch=2, taps=(), pad_batch=False, sub_hop_frac=None, sub_taps=(), buf_device=None):
+    def run(self, audio, hop_frac=0.25, batch=2, taps=(), pad_batch=False, sub_hop_frac=None, sub_taps=(), buf_device=None,
+            *, progress=None):
         """-> (maps {head: (T, 88) float32 numpy}, {tap: (T, 88, C) float16 tensor}); with ``sub_hop_frac`` also a third
         element, the same pair for the sub-run (below).
 
@@ -168,7 +169,8 @@ class Transcriber:
         buf_device: where the float16 tap buffers live (default: the model's device). "cpu" keeps them in host memory so a long
             recording does not need ~10 MB of GPU memory per second of audio: the windows are added on the device in a sliding
             ~50 MB working region and each frame is moved to the host once, when no later window can touch it (the result is the
-            same, bit for bit)."""
+            same, bit for bit).
+        progress: optional callback receiving (processed windows, total windows) after each batch."""
         n = len(audio)
         W, Fw, T, starts, pad, g_pad = self._layout(n, hop_frac)
         w = torch.from_numpy(np.hanning(Fw + 2)[1:-1].astype(np.float32)).to(self.device)
@@ -183,6 +185,9 @@ class Transcriber:
                 raise ValueError("sub_hop_frac must be a multiple of hop_frac")
             sub = _Average(T, self.device, sub_taps, host, cap)
         want = tuple(dict.fromkeys(tuple(taps) + tuple(sub_taps)))
+        processed = 0
+        if progress is not None:
+            progress(processed, len(starts))
         for ss, pr, tp in self.windows(audio, hop_frac, batch, want, pad_batch):
             for k, s0 in enumerate(ss):
                 g0 = self.frame_offset(s0, g_pad)
@@ -193,6 +198,11 @@ class Transcriber:
                 acc.add(a, b, g0, k, wt, pr, tp)
                 if sub is not None and s0 % sub_step == 0:
                     sub.add(a, b, g0, k, wt, pr, tp)
+            if progress is not None:
+                if self.device.type == "cuda":
+                    torch.cuda.current_stream(self.device).synchronize()
+                processed += len(ss)
+                progress(processed, len(starts))
         out = acc.finish()
         return out if sub is None else (*out, sub.finish())
 

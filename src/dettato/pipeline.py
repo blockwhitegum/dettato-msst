@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -18,6 +19,9 @@ import torch
 from . import audio as A
 from .evidence.features import MAX_S_1PASS
 from .grouper import retune
+
+# callback(stage, completed_windows, total_windows); zero total means stage duration is unknown
+Progress = Callable[[str, int, int], None]
 
 MIN_END_S = 0.03            # every pitched note lasts at least 30 ms before grouping
 HOST_BUF_AFTER_S = MAX_S_1PASS   # above this length the transcriber's tap buffers (3 float16 arrays of T x 88 x 368, ~10 MB per
@@ -92,30 +96,46 @@ class Dettato:
                    DrumTranscriber.from_pretrained(device), device)
 
     @torch.no_grad()
-    def pitched(self, x, batch: int = 2):
+    def pitched(self, x, batch: int = 2, *, progress: Progress | None = None):
         """The pitched part of the pipeline on 16 kHz mono audio x: tuning -> one transcriber pass -> evidence repairer -> grouper.
         -> (repaired notes, transcriber notes, repairer info, tracks, grouper info), all times on x's axis."""
+        if progress is not None:
+            progress("tuning", 0, 0)
+
+        def report_windows(completed, total):
+            progress("pitched", completed, total)
+
         delta, strength, shift, r = retune.ratio(x)
         y = retune.resample(x, r) if shift else x
         host = len(y) > HOST_BUF_AFTER_S * 16000 and str(self.device).startswith("cuda")
         # every 2 s: all windows (the repairer: maps + hidden); every 4 s: the windows the grouper reads (maps + hidden + stem)
         maps, bufs, (smaps, sbufs) = self.transcriber.run(
             y, hop_frac=0.25, batch=batch, taps=("hidden",), sub_hop_frac=0.5, sub_taps=("hidden", "stem"),
-            buf_device="cpu" if host else None)
+            buf_device="cpu" if host else None, progress=report_windows if progress is not None else None)
+        if progress is not None:
+            progress("repair", 0, 0)
         rep, res, rinfo = self.repairer.from_run(self.transcriber, maps, bufs.pop("hidden"))   # notes on y's time axis
         del maps, bufs
         notes = np.stack([rep["onset"], np.maximum(rep["offset"], rep["onset"] + MIN_END_S), rep["pitch"].astype(np.float64)], 1)
         if str(self.device).startswith("cuda"):
             torch.cuda.empty_cache()
+        if progress is not None:
+            progress("grouping", 0, 0)
         groups, ginfo = self.grouper.group(y, notes, self.transcriber, tuning=(delta, strength, shift, r), run=(smaps, sbufs))
         if r != 1.0:                                    # the groups come back on x's axis already; so do these two
             rep, res = ({**d, "onset": d["onset"] * r, "offset": d["offset"] * r} for d in (rep, res))
         return rep, res, rinfo, groups, ginfo
 
     @torch.no_grad()
-    def transcribe(self, source, rate: int | None = None) -> Transcription:
-        """source: a path to an audio file, or a mono float32 array with its sample ``rate``."""
-        from .drums import MIN_SOURCE_RATE
+    def transcribe(self, source, rate: int | None = None, *, progress: Progress | None = None,
+                   include_drums: bool = True) -> Transcription:
+        """Read audio from a path or a mono float32 array with its sample rate.
+
+        The optional progress callback receives a stage key and the count of completed
+        windows during pitched transcription. A total of zero indicates an unmeasured stage.
+        """
+        if progress is not None:
+            progress("audio", 0, 0)
 
         if isinstance(source, (str, os.PathLike)):
             name, a = str(source), A.load(str(source))
@@ -124,21 +144,32 @@ class Dettato:
                 raise ValueError("pass the sample rate with an array")
             name, a = "<array>", A.Audio(np.asarray(source, np.float32), int(rate))
         x = a.at(16000)
-        _, _, rinfo, groups, ginfo = self.pitched(x)
+        _, _, rinfo, groups, ginfo = self.pitched(x, progress=progress)
         tracks = [Track(g["instrument"].replace("_", " "), int(g["program"]), np.asarray(g["notes"], np.float64)) for g in groups]
         info = {"notes": {"transcribed": rinfo["transcribed"], "dropped": rinfo["dropped"], "inserted": rinfo["inserted"],
                           "grouped": int(sum(len(t.notes) for t in tracks))},
                 "tuning_cents": ginfo.get("tuning_cents")}
-        if a.rate >= MIN_SOURCE_RATE:
-            hits = self.drums.transcribe(a.at(44100))
-            if hits:
-                d = np.array([[h["onset"], h["offset"], h["pitch"], max(1, min(127, int(round(h["velocity"] * 127))))] for h in hits],
-                             np.float64)
-                tracks.append(Track("Drums", 0, d, is_drum=True))
-            info["drums"] = {"hits": len(hits), **getattr(self.drums, "last_info", {})}
-        else:
-            info["drums"] = f"skipped: source recorded at {a.rate} Hz (the drum model needs >= {MIN_SOURCE_RATE} Hz)"
+        if include_drums:
+            drum_track, info["drums"] = self.detect_drums(a, progress)
+            if drum_track is not None:
+                tracks.append(drum_track)
         return Transcription(name, a.seconds, tracks, info)
+
+    def detect_drums(self, audio: A.Audio, progress: Progress | None = None):
+        from .drums import MIN_SOURCE_RATE
+
+        if audio.rate < MIN_SOURCE_RATE:
+            return None, f"skipped: source recorded at {audio.rate} Hz (the drum model needs >= {MIN_SOURCE_RATE} Hz)"
+        if progress is not None:
+            progress("drums", 0, 0)
+        hits = self.drums.transcribe(audio.at(44100))
+        info = {"hits": len(hits), **getattr(self.drums, "last_info", {})}
+        if not hits:
+            return None, info
+        notes = np.array([[hit["onset"], hit["offset"], hit["pitch"], max(1, min(127, int(round(hit["velocity"] * 127))))]
+                          for hit in hits], np.float64)
+        return Track("Drums", 0, notes, is_drum=True), info
+
 
 
 _DEFAULT: dict = {}

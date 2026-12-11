@@ -51,6 +51,8 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
+gui = ["PyQt6>=6.6,<7"]
+msst = ["beartype==0.14.1", "einops==0.8.1", "rotary-embedding-torch==0.3.5", "ml-collections==1.1.0", "PyYAML>=6", "packaging"]
 test = ["pytest>=7"]
 
 [project.urls]
@@ -65,3 +67,6 @@ dettato = "dettato.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["dettato*"]
+
+[tool.setuptools.package-data]
+"dettato._msst" = ["LICENSE"]

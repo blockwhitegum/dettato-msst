@@ -1,0 +1,10 @@
+{
+    "vocal_model_name": "logic_roformer.pt",
+    "kara_model_name": "bs_roformer_karaoke_frazer_becruily.ckpt",
+    "reverb_model_name": false,
+    "other_model_name": false,
+    "if_fast": false,
+    "force_cpu": false,
+    "use_tta": false,
+    "preset_name": "乐器分离"
+}

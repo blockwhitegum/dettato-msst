@@ -1,7 +1,4 @@
-"""dettato FILE_OR_FOLDER ... -o OUT_DIR
-
-Writes OUT_DIR/<name>.mid (one track per instrument + a drum track) and OUT_DIR/<name>.json (a summary) for every audio file.
-Folders are searched recursively and their structure is kept under OUT_DIR."""
+"""Transcribe files and folders to MIDI and JSON."""
 from __future__ import annotations
 
 import argparse
@@ -9,6 +6,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 
 from .audio import EXTENSIONS
 
@@ -27,6 +25,14 @@ def gather(inputs):
     return out
 
 
+def write_outputs(result, base):
+    midi = Path(f"{base}.mid")
+    result.save_midi(str(midi))
+    with Path(f"{base}.json").open("w", encoding="utf-8") as handle:
+        json.dump(result.summary(), handle, indent=1)
+    return midi
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="dettato", description="Audio to multi-track MIDI.")
     ap.add_argument("inputs", nargs="+", help="audio files or folders")
@@ -38,23 +44,43 @@ def main(argv=None):
         sys.exit("no audio files found")
     from .pipeline import Dettato
 
+    print("Loading dettato models...", flush=True)
     model = Dettato.from_pretrained(a.device)
     print(f"dettato: {len(songs)} file(s) on {model.device}", flush=True)
+    labels = {
+        "audio": "Reading audio",
+        "tuning": "Estimating tuning",
+        "repair": "Refining notes",
+        "grouping": "Grouping instruments",
+        "drums": "Transcribing drums",
+    }
     failed = 0
-    for name, path in songs:
-        t0 = time.time()
+    for index, (name, path) in enumerate(songs, 1):
+        t0 = time.monotonic()
+        print(f"[{index}/{len(songs)}] {path}", flush=True)
+        last_bucket = -1
+
+        def report(stage, completed, total):
+            nonlocal last_bucket
+            if not total:
+                print(f"  {labels[stage]}...", flush=True)
+                return
+            bucket = 10 * completed // total
+            if bucket > last_bucket:
+                last_bucket = bucket
+                print(f"  Detecting notes: {completed}/{total} windows ({100 * completed // total}%)", flush=True)
+
         try:
-            res = model.transcribe(path)
-        except Exception as e:  # noqa: BLE001
+            result = model.transcribe(path, progress=report)
+            print("  Writing MIDI and JSON...", flush=True)
+            midi = write_outputs(result, Path(a.out) / name)
+        except Exception as error:
             failed += 1
-            print(f"FAILED {path}: {e!r}", flush=True)
+            print(f"FAILED {path}: {error!r}", flush=True)
             continue
-        base = os.path.join(a.out, name)
-        res.save_midi(base + ".mid")
-        with open(base + ".json", "w") as fh:
-            json.dump(res.summary(), fh, indent=1)
-        tracks = ", ".join(f"{t.name} ({len(t.notes)})" for t in res.tracks)
-        print(f"{name}: {res.seconds:.0f} s in {time.time() - t0:.0f} s -> {base}.mid: {tracks}", flush=True)
+        tracks = ", ".join(f"{track.name} ({len(track.notes)})" for track in result.tracks)
+        elapsed = time.monotonic() - t0
+        print(f"{name}: {result.seconds:.0f} s in {elapsed:.0f} s -> {midi}: {tracks}", flush=True)
     sys.exit(1 if failed else 0)
 
 

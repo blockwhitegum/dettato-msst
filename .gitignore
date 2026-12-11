@@ -5,3 +5,9 @@ dist/
 .pytest_cache/
 dettato_out/
 *.mid
+
+/.venv/
+/.verify/
+/weights/
+/msst/*.pt
+/msst/*.ckpt

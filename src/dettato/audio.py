@@ -10,6 +10,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+FFMPEG_FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
 EXTENSIONS = (".wav", ".mp3", ".flac", ".ogg", ".m4a", ".aiff", ".aif", ".opus")
 
 
@@ -34,14 +36,14 @@ class Audio:
 def _ffmpeg(path: str) -> Audio:
     rate = _probe_rate(path) or 44100
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-f", "f32le", "-ac", "1", "-ar", str(rate), "-"],
-                         capture_output=True, check=True).stdout
+                         capture_output=True, check=True, creationflags=FFMPEG_FLAGS).stdout
     return Audio(np.frombuffer(raw, np.float32).copy(), rate)
 
 
 def _probe_rate(path: str) -> int | None:
     try:
         out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=sample_rate",
-                              "-of", "csv=p=0", path], capture_output=True, text=True, check=True).stdout
+                              "-of", "csv=p=0", path], capture_output=True, text=True, check=True, creationflags=FFMPEG_FLAGS).stdout
         return int(out.strip().split(",")[0].split()[0])
     except Exception:  # noqa: BLE001
         return None

@@ -1,0 +1,37 @@
+Dettato component and model sources
+https://github.com/kobimusic/dettato/tree/9b724251794f2bbd5eaa43e54734e5a251829130
+https://huggingface.co/collections/kobimusic/dettato
+Source included under src/. See LICENSE and NOTICE.
+
+CPython 3.11.9 (Windows x64 runtime)
+https://www.python.org/downloads/release/python-3119/
+https://github.com/python/cpython/tree/v3.11.9
+See runtime/LICENSE.txt.
+
+PyTorch 2.7.0+cu128 (Windows binary distribution)
+https://github.com/pytorch/pytorch/tree/v2.7.0
+https://download.pytorch.org/whl/cu128/
+See runtime/site-packages/torch-2.7.0+cu128.dist-info. NVIDIA components are subject to their applicable licenses.
+
+PyQt6 6.12.1 and PyQt6-sip 13.13.1
+https://pypi.org/project/PyQt6/6.12.1/#files
+https://pypi.org/project/PyQt6-sip/13.13.1/#files
+Qt 6.12.0
+https://download.qt.io/archive/qt/6.12/6.12.0/submodules/
+https://pypi.org/project/PyQt6-Qt6/6.12.0/#files
+
+FFmpeg 8.1.2 (Gyan full build)
+https://www.gyan.dev/ffmpeg/builds/
+https://ffmpeg.org/releases/ffmpeg-8.1.2.tar.xz
+See ffmpeg/LICENSE and ffmpeg/README.txt for build details and linked libraries.
+
+Microsoft Visual C++ Runtime is deployed app-locally.
+https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files
+
+Other Python distribution metadata and license files are included under runtime/site-packages.
+
+MSST preset integration
+https://github.com/ZFTurbo/Music-Source-Separation-Training
+Inference source under src/dettato/_msst is from the user's MSST-GUI 1.4.0
+installation. See src/dettato/_msst/LICENSE. Weights are the exact copies
+supplied by the user: logic_roformer.pt and bs_roformer_karaoke_frazer_becruily.ckpt.
